@@ -1,0 +1,10 @@
+namespace gh.stevewaggoner.hello
+
+// Not for the library's users.
+private def seed() -> Int32 { return 21 }
+
+def answer() -> Int32 { return seed() * 2 }
+
+@test("answer") {
+    assert(answer() == 42)
+}

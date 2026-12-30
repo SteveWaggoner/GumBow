@@ -1,51 +1,49 @@
 # GumBow
 
-A Git-backed catalog of reusable GUM libraries. This initial catalog accompanies
-[the package-management implementation](https://github.com/SteveWaggoner/GumLang/pull/85).
-It is a test repository; target support in the catalog is declared, not certified.
-
-GUM downloads a small index and selected `.gum.pack` archives over HTTP, rather
-than cloning this repository. The archive contains full backend-neutral ASTs,
-including private implementations, metadata and required native assets.
-
-## Try the example
-
-With GUM 0.1.9 or the companion PR installed, the default repository is GumBow. To test an unmerged catalog, replace its
-configuration using `--ref BRANCH_OR_COMMIT`:
+A catalog of libraries for [GUM](https://github.com/SteveWaggoner/GumLang). It
+says which libraries it trusts, where their repos are, and their versions. Their
+code stays in their own repos.
 
 ```sh
-gum package repo remove gumbow
-gum package repo add gumbow https://github.com/SteveWaggoner/GumBow --ref BRANCH_OR_COMMIT
-gum package search example --target node
+gum package find hello
+gum package install gh.stevewaggoner.hello
 ```
 
-In a GUM project:
-
 ```gum
-import gumbow.example.{answer}
+import gh.stevewaggoner.hello.{answer}
 
 def main() { print(answer()) }
 ```
 
-```sh
-gum check --target node --add-dependencies
-gum run --target node
-```
+GUM trusts GumBow to start with. What it lists is on
+[its page](https://stevewaggoner.github.io/GumBow).
 
-The app prints `42`. Check records an exact dependency and a per-target lock;
-subsequent projects share the downloaded archive through GUM's global cache.
+## List your library
 
-## Layout and publishing
+1. Release it, with `gum library publish` in its folder.
+2. Send a pull request that adds one file, `gh/<you>/<library>/source.toml`:
 
-- `examples/hello/`: source project for `gumbow.example` 1.0.0.
-- `packages/<server-account-repository>/<namespace>/*.gum.pack`: immutable archives.
-- `index/latest.json`: current catalog location and full SHA-256.
-- `index/<revision>/packages.db`: SQLite metadata and indexed target membership.
+   ```toml
+   git = "https://github.com/<you>/<repo>.git"
+   path = "<the library's folder>"
+   ```
 
-From a library project, `gum package publish --repo gumbow` creates a branch and
-draft pull request. A changed package requires a new version. All identifiers are
-lowercase; this repository's author identity is `github.com-stevewaggoner-gumbow`.
+That is once. GumBow finds your later releases by itself, about every hour.
 
-Run `python tools/validate_catalog.py` to verify the catalog, target index,
-archive hashes and every archived file. This validation uses only Python's
-standard library and does not require access to the private compiler repository.
+## What is here
+
+| File | What | Written by |
+| --- | --- | --- |
+| `gum.catalog.toml` | The catalog's name and page | People |
+| `gh/<owner>/<library>/source.toml` | Where a library is | People |
+| `gh/<owner>/<library>/versions.txt` | Its releases, and the exact code of each | The scheduled job |
+| `blocks.txt` | What nobody should use | `gum catalog block --share` |
+| `index.json`, `index.html` | The list, for `gum` and for people | The scheduled job |
+
+To look at a library that asks to be listed: `gum catalog check gh.<owner>.<library>`.
+
+## Setting up the scheduled job
+
+- `GUMLANG_TOKEN`, in Settings, Secrets and variables, Actions: a fine-grained
+  token that can only read the contents of `SteveWaggoner/GumLang`.
+- Settings, Pages: deploy from the branch `main`, folder `/ (root)`.
