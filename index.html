@@ -48,7 +48,7 @@ function show() {
         if (p.description) add(item, "p", p.description);
         if (p.moved) add(item, "p", "Moved to " + p.moved);
         const about = add(item, "p", "", "about");
-        const address = p.git.replace(/\\.git$/, "");
+        const address = p.git.endsWith(".git") ? p.git.slice(0, -4) : p.git;
         if (address.startsWith("https://")) {
             const link = add(about, "a", address.slice(8) + (p.path === "." ? "" : "/" + p.path));
             link.href = address + (p.path === "." ? "" : "/tree/HEAD/" + encodeURI(p.path));
