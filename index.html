@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gumbow: GUM packages</title>
+<style>
+:root { color-scheme: light dark; --line: #8884; --soft: #8882; --accent: light-dark(#a0306a, #f28cbf); }
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 0 auto; padding: 2rem 1rem; }
+h1 { margin: 0; font-size: 1.8rem; }
+input { width: 100%; box-sizing: border-box; font: inherit; padding: .6rem .8rem; margin: 1rem 0; border: 1px solid var(--line); border-radius: .5rem; }
+article { border-top: 1px solid var(--line); padding: 1rem 0; }
+h2 { font-size: 1.1rem; margin: 0; overflow-wrap: anywhere; }
+h2 .host { color: var(--accent); background: var(--soft); border-radius: .25rem; padding: 0 .25rem; }
+h2 small { font-weight: normal; opacity: .7; margin-left: .5rem; }
+p { margin: .25rem 0; }
+pre { background: var(--soft); padding: .5rem .75rem; border-radius: .5rem; overflow-x: auto; margin: .5rem 0 0; }
+.about { opacity: .75; font-size: .9rem; }
+</style>
+<h1>gumbow</h1>
+<p>Libraries for <a href="https://github.com/SteveWaggoner/GumLang">GUM</a>.</p>
+<input id="search" type="search" placeholder="Search by name, description or platform" aria-label="Search packages" autofocus>
+<main id="packages" aria-live="polite"></main>
+<p class="about">Being listed means that this catalog knows where a package came from, and that it has not been altered
+since its author released it. It does not mean that somebody has read every line.</p>
+<script>
+const list = document.getElementById("packages"), search = document.getElementById("search");
+let packages = [];
+function add(parent, tag, text, name) {
+    const element = document.createElement(tag);
+    if (text) element.textContent = text;
+    if (name) element.className = name;
+    parent.append(element);
+    return element;
+}
+function show() {
+    const words = search.value.toLowerCase().split(" ").filter(Boolean);
+    const found = packages.filter(p => {
+        const text = [p.name, p.description, p.git, ...p.platforms, ...p.languages].join(" ").toLowerCase();
+        return words.every(word => text.includes(word));
+    });
+    list.replaceChildren();
+    if (!found.length) add(list, "p", packages.length ? "No package has all of those words." : "No packages yet.");
+    for (const p of found) {
+        const item = add(list, "article"), title = add(item, "h2");
+        add(title, "span", p.name.split(".")[0], "host");
+        title.append(p.name.slice(p.name.indexOf(".")));
+        add(title, "small", p.version);
+        if (p.description) add(item, "p", p.description);
+        if (p.moved) add(item, "p", "Moved to " + p.moved);
+        const about = add(item, "p", "", "about");
+        const address = p.git.replace(/\\.git$/, "");
+        if (address.startsWith("https://")) {
+            const link = add(about, "a", address.slice(8) + (p.path === "." ? "" : "/" + p.path));
+            link.href = address + (p.path === "." ? "" : "/tree/HEAD/" + encodeURI(p.path));
+        } else add(about, "span", address);
+        about.append(" · " + (p.platforms.length ? p.platforms.join(", ") : "any platform"));
+        if (p.languages.length) about.append(" · only " + p.languages.join(", "));
+        if (!p.license) about.append(" · no license file");
+        add(item, "pre", "gum package install " + p.name);
+    }
+}
+search.addEventListener("input", show);
+fetch("index.json").then(answer => answer.ok ? answer.json() : []).then(found => { packages = found; show(); })
+    .catch(() => add(list, "p", "The list of packages could not be read."));
+</script>
+</html>

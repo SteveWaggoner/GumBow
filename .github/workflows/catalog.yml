@@ -1,11 +1,67 @@
-name: Validate package catalog
-on: [push, pull_request]
+# Adds the new releases of the listed packages. It downloads and checks their
+# code, and never runs it.
+name: Catalog
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["gh/**/source.toml"]
+  pull_request:
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: catalog-${{ github.ref }}
 jobs:
-  catalog:
+  update:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    # A pull request from a fork gets no secrets: run `gum catalog check` for it.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      # GumLang is private: the secret is a token that can only read it.
+      - uses: actions/checkout@v4
         with:
-          python-version: '3.12'
-      - run: python tools/validate_catalog.py
+          repository: SteveWaggoner/GumLang
+          token: ${{ secrets.GUMLANG_TOKEN }}
+          path: .gumlang
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: commit
+        run: echo "hash=$(git -C .gumlang rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - id: built
+        uses: actions/cache@v4
+        with:
+          path: .gumlang/tools/gum_cli/build
+          key: gum-${{ steps.commit.outputs.hash }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: node .gumlang/tools/gum_cli/build.mjs
+      - name: Look for new releases
+        id: update
+        run: |
+          echo /.gumlang/ >> .git/info/exclude
+          set +e
+          node .gumlang/tools/gum_cli/build/gum.js catalog update . > "$RUNNER_TEMP/said.txt" 2>&1
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/said.txt"
+      # What was found is kept, even when another package has a problem.
+      - name: Push them
+        if: github.event_name != 'pull_request'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all
+          git diff --cached --quiet || { git commit --quiet -m "Add new releases" && git push; }
+      - name: Tell of a problem in an issue
+        if: github.event_name != 'pull_request' && steps.update.outputs.code != '0'
+        run: |
+          title="A package needs a look"
+          open=$(gh issue list --state open --json title --jq "map(select(.title == \"$title\")) | length")
+          [ "$open" != 0 ] || gh issue create --title "$title" --body-file "$RUNNER_TEMP/said.txt"
+      - if: steps.update.outputs.code != '0'
+        run: exit 1
